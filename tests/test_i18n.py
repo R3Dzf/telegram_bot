@@ -39,8 +39,10 @@ def test_arabic_rtl_bidi_isolation():
     assert f"{FSI}250{PDI}" in rendered
 
 
-def test_all_languages_render_sample_templates():
+def test_all_languages_render_every_template():
     for lang in SUPPORTED_LANGS:
-        msg = t(lang, "verify_success", reward=8, balance=108)
-        assert "8" in msg
-        assert "108" in msg
+        for key in EN:
+            placeholders = _extract_placeholders(EN[key])
+            kwargs = {ph: "sample_123" for ph in placeholders}
+            rendered = t(lang, key, **kwargs)
+            assert isinstance(rendered, str) and len(rendered) > 0

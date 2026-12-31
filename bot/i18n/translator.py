@@ -55,7 +55,7 @@ def normalize_lang(lang: str | None) -> str:
     return "ar"
 
 
-def t(lang: str | None, key: str, **kwargs: Any) -> str:
+def t(lang: str | None, key: str, /, **kwargs: Any) -> str:
     """Translate `key` into `lang` with automatic RTL BiDi isolation for Arabic."""
     code = normalize_lang(lang)
     catalog = _CATALOGS[code]
