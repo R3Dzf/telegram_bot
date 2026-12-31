@@ -48,8 +48,12 @@ async def _register_bot_commands(bot: Bot) -> None:
 
 
 def _resolve_webhook_base_url(configured_url: str) -> str:
-    """Use WEBHOOK_URL if set, otherwise auto-detect Render's RENDER_EXTERNAL_URL."""
+    """Use WEBHOOK_URL if set, otherwise auto-detect Render or Hugging Face Spaces host."""
     raw = (configured_url or os.getenv("RENDER_EXTERNAL_URL") or "").strip()
+    if not raw:
+        hf_host = (os.getenv("SPACE_HOST") or "").strip()
+        if hf_host:
+            raw = f"https://{hf_host}"
     return raw.rstrip("/")
 
 
@@ -90,10 +94,11 @@ async def run_bot() -> None:
 
     webhook_base = _resolve_webhook_base_url(settings.webhook_url)
     if webhook_base:
-        # ─── Cloud Webhook Mode (Render / Cloud Run / Koyeb) ───
+        # ─── Cloud Webhook Mode (Hugging Face Spaces / Render / Cloud Run) ───
         webhook_path = "/webhook"
         full_webhook_url = f"{webhook_base}{webhook_path}"
-        port = int(os.getenv("PORT", str(settings.port)))
+        default_port = "7860" if os.getenv("SPACE_HOST") else str(settings.port)
+        port = int(os.getenv("PORT", default_port))
 
         await bot.set_webhook(
             url=full_webhook_url,
