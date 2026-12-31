@@ -283,3 +283,12 @@ async def test_promo_codes_p2p_tiers_leaderboard_and_reset_skipped(repo, db_sess
     assert done["owner_completed_notify"] is not None
     assert done["owner_completed_notify"]["campaign_id"] == camp.id
     assert camp.status == CampaignStatus.COMPLETED.value
+
+
+def test_neon_database_url_normalization():
+    from bot.db.engine import normalize_database_url
+
+    raw = "postgresql://user:pass@ep-cool-123.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    url, connect_args = normalize_database_url(raw)
+    assert url == "postgresql+asyncpg://user:pass@ep-cool-123.us-east-2.aws.neon.tech/neondb"
+    assert connect_args == {"ssl": "require"}

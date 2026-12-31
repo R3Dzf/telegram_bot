@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     default_lang: str = "ar"
     log_level: str = "INFO"
     mini_app_url: str = ""
+    webhook_url: str = ""
+    webhook_secret: str = "taskora_webhook_secret_2026"
+    port: int = 8080
 
     @field_validator("admin_ids", mode="before")
     @classmethod

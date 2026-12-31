@@ -2,18 +2,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
+from aiohttp import web
 
 from bot.config import get_settings
 from bot.db.engine import create_engine_and_sessionmaker, init_db
 from bot.handlers import admin, advertiser, community, passive_events, start, tasks, wallet
 from bot.middlewares.user_context import UserContextMiddleware
-from bot.services.scheduler import create_scheduler
+from bot.services.scheduler import (
+    create_scheduler,
+    run_active_campaigns_admin_health_check,
+    run_early_leave_check,
+)
 
 ALLOWED_UPDATES = [
     "message",
@@ -38,6 +45,12 @@ async def _register_bot_commands(bot: Bot) -> None:
         await bot.set_my_commands(commands)
     except Exception:
         pass
+
+
+def _resolve_webhook_base_url(configured_url: str) -> str:
+    """Use WEBHOOK_URL if set, otherwise auto-detect Render's RENDER_EXTERNAL_URL."""
+    raw = (configured_url or os.getenv("RENDER_EXTERNAL_URL") or "").strip()
+    return raw.rstrip("/")
 
 
 async def run_bot() -> None:
@@ -75,13 +88,66 @@ async def run_bot() -> None:
     scheduler = create_scheduler(bot, session_factory)
     scheduler.start()
 
-    logger.info("Bot starting polling with allowed_updates=%s", ALLOWED_UPDATES)
-    try:
-        await dp.start_polling(bot, allowed_updates=ALLOWED_UPDATES)
-    finally:
-        scheduler.shutdown(wait=False)
-        await bot.session.close()
-        await engine.dispose()
+    webhook_base = _resolve_webhook_base_url(settings.webhook_url)
+    if webhook_base:
+        # ─── Cloud Webhook Mode (Render / Cloud Run / Koyeb) ───
+        webhook_path = "/webhook"
+        full_webhook_url = f"{webhook_base}{webhook_path}"
+        port = int(os.getenv("PORT", str(settings.port)))
+
+        await bot.set_webhook(
+            url=full_webhook_url,
+            secret_token=settings.webhook_secret,
+            allowed_updates=ALLOWED_UPDATES,
+            drop_pending_updates=False,
+        )
+        logger.info("Webhook set to %s; starting aiohttp server on 0.0.0.0:%s", full_webhook_url, port)
+
+        app = web.Application()
+
+        async def handle_health(_request: web.Request) -> web.Response:
+            return web.json_response({"status": "ok", "mode": "webhook"})
+
+        async def handle_cron(request: web.Request) -> web.Response:
+            if request.query.get("secret") != settings.webhook_secret:
+                return web.json_response({"error": "unauthorized"}, status=403)
+            penalties = await run_early_leave_check(bot, session_factory)
+            paused = await run_active_campaigns_admin_health_check(bot, session_factory)
+            return web.json_response({"ok": True, "penalties": penalties, "paused_campaigns": paused})
+
+        app.router.add_get("/", handle_health)
+        app.router.add_get("/health", handle_health)
+        app.router.add_get("/cron/check", handle_cron)
+
+        SimpleRequestHandler(
+            dispatcher=dp,
+            bot=bot,
+            secret_token=settings.webhook_secret,
+        ).register(app, path=webhook_path)
+        setup_application(app, dp, bot=bot)
+
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, host="0.0.0.0", port=port)
+        await site.start()
+
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await runner.cleanup()
+            scheduler.shutdown(wait=False)
+            await bot.session.close()
+            await engine.dispose()
+    else:
+        # ─── Local / VPS Long Polling Mode ───
+        await bot.delete_webhook(drop_pending_updates=False)
+        logger.info("Bot starting polling with allowed_updates=%s", ALLOWED_UPDATES)
+        try:
+            await dp.start_polling(bot, allowed_updates=ALLOWED_UPDATES)
+        finally:
+            scheduler.shutdown(wait=False)
+            await bot.session.close()
+            await engine.dispose()
 
 
 def main() -> None:
