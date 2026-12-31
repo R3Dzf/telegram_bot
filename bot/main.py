@@ -49,6 +49,8 @@ async def _register_bot_commands(bot: Bot) -> None:
 
 def _resolve_webhook_base_url(configured_url: str) -> str:
     """Use WEBHOOK_URL if set, otherwise auto-detect Render or Hugging Face Spaces host."""
+    if os.getenv("FORCE_POLLING", "").strip().lower() in {"1", "true", "yes"}:
+        return ""
     raw = (configured_url or os.getenv("RENDER_EXTERNAL_URL") or "").strip()
     if not raw:
         hf_host = (os.getenv("SPACE_HOST") or "").strip()
