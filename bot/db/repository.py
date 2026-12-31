@@ -93,9 +93,17 @@ class Repository:
             last_active_at=now,
             created_at=now,
         )
-        self.session.add(user)
-        await self.session.flush()
-        return user, True
+        try:
+            async with self.session.begin_nested():
+                self.session.add(user)
+                await self.session.flush()
+            return user, True
+        except IntegrityError:
+            existing = await self.session.get(User, user_id)
+            if existing is not None:
+                existing.last_active_at = now
+                return existing, False
+            raise
 
     async def set_user_language(self, user: User, lang: str) -> None:
         user.language = lang
