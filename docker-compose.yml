@@ -1,0 +1,34 @@
+services:
+  bot:
+    build: .
+    container_name: telegram_points_bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    # Uncomment below when switching DATABASE_URL to PostgreSQL:
+    # depends_on:
+    #   postgres:
+    #     condition: service_healthy
+
+  # Optional PostgreSQL service (enable with: docker compose --profile postgres up -d)
+  postgres:
+    image: postgres:16-alpine
+    container_name: telegram_points_postgres
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-botuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-botpass}
+      POSTGRES_DB: ${POSTGRES_DB:-telegram_bot}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-botuser} -d ${POSTGRES_DB:-telegram_bot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
