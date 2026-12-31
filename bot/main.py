@@ -9,7 +9,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiohttp import web
 
@@ -34,16 +34,42 @@ ALLOWED_UPDATES = [
 ]
 
 
-async def _register_bot_commands(bot: Bot) -> None:
-    commands = [
+async def _register_bot_commands(bot: Bot, admin_ids: list[int]) -> None:
+    """Register localized slash commands for users (hiding /admin) and full commands for admins only."""
+    user_commands_en = [
         BotCommand(command="start", description="Start / Main Menu"),
         BotCommand(command="tasks", description="Browse Available Tasks"),
         BotCommand(command="promo", description="Redeem Gift / Promo Code"),
         BotCommand(command="top", description="Leaderboard & Your Tier"),
-        BotCommand(command="admin", description="Admin Control Panel"),
     ]
+    user_commands_ar = [
+        BotCommand(command="start", description="القائمة الرئيسية"),
+        BotCommand(command="tasks", description="تصفح المهام المتاحة"),
+        BotCommand(command="promo", description="تفعيل كود هدية"),
+        BotCommand(command="top", description="لوحة المتصدرين ومستواك"),
+    ]
+    user_commands_fr = [
+        BotCommand(command="start", description="Menu principal"),
+        BotCommand(command="tasks", description="Tâches disponibles"),
+        BotCommand(command="promo", description="Activer un code promo"),
+        BotCommand(command="top", description="Classement & niveau"),
+    ]
+    admin_commands = user_commands_ar + [
+        BotCommand(command="admin", description="🛡️ لوحة تحكم الأدمن"),
+    ]
+
     try:
-        await bot.set_my_commands(commands)
+        default_scope = BotCommandScopeDefault()
+        await bot.set_my_commands(user_commands_en, scope=default_scope)
+        await bot.set_my_commands(user_commands_ar, scope=default_scope, language_code="ar")
+        await bot.set_my_commands(user_commands_en, scope=default_scope, language_code="en")
+        await bot.set_my_commands(user_commands_fr, scope=default_scope, language_code="fr")
+
+        for admin_id in admin_ids:
+            try:
+                await bot.set_my_commands(admin_commands, scope=BotCommandScopeChat(chat_id=admin_id))
+            except Exception:
+                pass
     except Exception:
         pass
 
@@ -89,7 +115,7 @@ async def run_bot() -> None:
     dp.include_router(admin.router)
     dp.include_router(passive_events.router)
 
-    await _register_bot_commands(bot)
+    await _register_bot_commands(bot, settings.admin_ids)
 
     # Start background scheduler (early-leave cron + admin health check)
     scheduler = create_scheduler(bot, session_factory)
