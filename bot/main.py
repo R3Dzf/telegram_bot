@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -146,11 +147,16 @@ async def run_bot() -> None:
             await bot.session.close()
             await engine.dispose()
     else:
-        # ─── Local / VPS Long Polling Mode ───
+        # ─── Local / VPS / Gradio Long Polling Mode ───
         await bot.delete_webhook(drop_pending_updates=False)
-        logger.info("Bot starting polling with allowed_updates=%s", ALLOWED_UPDATES)
+        is_main_thread = threading.current_thread() is threading.main_thread()
+        logger.info("Bot starting polling (main_thread=%s) with allowed_updates=%s", is_main_thread, ALLOWED_UPDATES)
         try:
-            await dp.start_polling(bot, allowed_updates=ALLOWED_UPDATES)
+            await dp.start_polling(
+                bot,
+                allowed_updates=ALLOWED_UPDATES,
+                handle_signals=is_main_thread,
+            )
         finally:
             scheduler.shutdown(wait=False)
             await bot.session.close()
