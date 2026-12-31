@@ -38,6 +38,13 @@
 
 ---
 
+## التشغيل المجاني 24/7 بدون بطاقة بنكية (Render + Neon)
+
+1. أنشئ قاعدة بيانات PostgreSQL مجانية على [Neon.tech](https://neon.tech) وانسخ الـ Connection String.
+2. أنشئ حساباً على [Render.com](https://render.com) بحساب GitHub، اختر **New ➔ Blueprint** واربط هذا المستودع (سيقرأ `render.yaml` تلقائياً).
+3. أضف المتغيرات: `BOT_TOKEN`، `ADMIN_IDS`، و `DATABASE_URL` (رابط Neon كما هو بدون تعديل).
+4. لإبقاء البوت مستيقظاً 24/7 بدون توقف، أضف رابط `https://<your-app>.onrender.com/health` في [UptimeRobot.com](https://uptimerobot.com) (فحص كل 5 دقائق مجاناً).
+
 ## التشغيل السريع (Local)
 
 ```bash
